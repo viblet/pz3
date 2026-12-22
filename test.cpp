@@ -13,7 +13,7 @@ Res run(Mode m,double speed){
         total+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
         for(size_t i=0;i<w.c.size();i++){
             auto& o=w.c[i];
-            if(f<700*60/speed && o.fast && o.p.x>615) thr[i]=true;   // прошёл сквозь стенку
+            if(f<700*60/speed && o.fast && o.p.x>615) thr[i]=true;
             if(f>=540 && !o.fast && o.invM>0) jit+=std::sqrt(dot(o.v,o.v));
         }
     }

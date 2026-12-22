@@ -10,40 +10,38 @@ inline Vec operator*(Vec a,double s){return {a.x*s,a.y*s};}
 inline double dot(Vec a,Vec b){return a.x*b.x+a.y*b.y;}
 
 struct Circle { Vec p, v; double r, invM; bool fast=false; };
-struct Box { Vec lo, hi; };               // неподвижный AABB
+struct Box { Vec lo, hi; };
 enum class Mode { Discrete, CCD, MultiRate };
 
-// ---- параметры, которые удобно менять на защите ----
 const double G=600, RESTITUTION=0.6, BULLET_SPEED=2000;
-const int PHYS_HZ=60, FAST_SUB=4;         // быстрые: PHYS_HZ*FAST_SUB = 240 Гц
+const int PHYS_HZ=60, FAST_SUB=4;
 
 struct World {
-    std::vector<Circle> c;                // динамические и неподвижные круги
+    std::vector<Circle> c;
     std::vector<Box> boxes;
     Mode mode=Mode::CCD;
     double e=RESTITUTION;
-    int fastSteps=0;                      // шагов 240 Гц за последний кадр
+    int fastSteps=0;
 
     void reset(double speed=BULLET_SPEED, int bullets=3){
         c.clear();
-        boxes={{{600,100},{610,700}},     // тонкая стенка 10 px
-               {{-100,700},{1100,800}},   // пол
-               {{-100,-100},{0,800}},     // левая граница
-               {{1000,-100},{1100,800}}}; // правая граница
-        for(int i=0;i<4;i++)              // неподвижные круги, радиус x2
+        boxes={{{600,100},{610,700}},
+               {{-100,700},{1100,800}},
+               {{-100,-100},{0,800}},
+               {{1000,-100},{1100,800}}};
+        for(int i=0;i<4;i++)
             c.push_back({{100+i*130.0, i%2?520.0:460.0},{},18,0});
-        for(int i=0;i<30;i++)             // обычные тела
+        for(int i=0;i<30;i++)
             c.push_back({{40+(i%10)*52.0+(i/10)*7.0, 580+(i/10)*30.0},{},9,1});
-        for(int i=0;i<bullets;i++)        // снаряды
+        for(int i=0;i<bullets;i++)
             c.push_back({{93,150+i*60.0},{speed,0},5,4,true});
     }
 
-    // импульс вдоль нормали n (от b к a); b==nullptr означает неподвижную стенку
     void impulse(Circle& a, Circle* b, Vec n){
         Vec vb = b? b->v : Vec{};
         double vn=dot(a.v-vb,n), im=a.invM+(b?b->invM:0);
         if(vn>=0 || im==0) return;
-        double rest = vn<-40? e : 0;      // медленные контакты не отскакивают: нет дрожания
+        double rest = vn<-40? e : 0;
         double j=-(1+rest)*vn/im;
         a.v=a.v+n*(j*a.invM);
         if(b) b->v=b->v-n*(j*b->invM);
@@ -55,7 +53,6 @@ struct World {
         a.p=a.p+n*(k*a.invM);
         if(b) b->p=b->p-n*(k*b->invM);
     }
-    // дискретная проверка: пересекаются ли тела ПРЯМО СЕЙЧАС
     void hitCircle(Circle& a, Circle& b){
         Vec d=a.p-b.p; double R=a.r+b.r, q=dot(d,d);
         if(q>=R*R || a.invM+b.invM==0) return;
@@ -68,7 +65,7 @@ struct World {
         Vec d=a.p-q; double s=dot(d,d), depth; Vec n;
         if(s>=a.r*a.r) return;
         if(s>1e-12){ double len=std::sqrt(s); n=d*(1/len); depth=a.r-len; }
-        else {                            // центр внутри: выталкиваем к ближайшей грани
+        else {
             double l=a.p.x-w.lo.x, r=w.hi.x-a.p.x, t=a.p.y-w.lo.y, b=w.hi.y-a.p.y;
             double m=std::min({l,r,t,b});
             n = m==l?Vec{-1,0}: m==r?Vec{1,0}: m==t?Vec{0,-1}:Vec{0,1};
@@ -84,10 +81,10 @@ struct World {
             }
     }
 
-    // ---- CCD: время первого касания внутри [0, tmax], иначе -1 ----
+
     static double toiCircle(Vec p, Vec v, double R, double tmax){
         double a=dot(v,v), b=dot(p,v), k=dot(p,p)-R*R;
-        if(k<=0 || b>=0 || a<1e-12) return -1;   // уже касаются или расходятся
+        if(k<=0 || b>=0 || a<1e-12) return -1;
         double D=b*b-a*k;
         if(D<0) return -1;
         double t=(-b-std::sqrt(D))/a;
@@ -97,7 +94,7 @@ struct World {
         double p[2]={a.p.x,a.p.y}, v[2]={a.v.x,a.v.y};
         double lo[2]={w.lo.x,w.lo.y}, hi[2]={w.hi.x,w.hi.y};
         double in=-1e18, out=1e18;
-        for(int k=0;k<2;k++){             // покомпонентно по осям (метод слоёв)
+        for(int k=0;k<2;k++){
             double mn=lo[k]-a.r, mx=hi[k]+a.r;
             if(std::abs(v[k])<1e-12){ if(p[k]<=mn||p[k]>=mx) return -1; continue; }
             double t1=(mn-p[k])/v[k], t2=(mx-p[k])/v[k];
@@ -106,7 +103,7 @@ struct World {
         if(in>out || out<0 || in>tmax) return -1;
         double t=std::max(in,0.0);
         double x=p[0]+v[0]*t, y=p[1]+v[1]*t;
-        if((x<lo[0]||x>hi[0]) && (y<lo[1]||y>hi[1])){   // угол скруглён
+        if((x<lo[0]||x>hi[0]) && (y<lo[1]||y>hi[1])){
             Vec corner{x<lo[0]?lo[0]:hi[0], y<lo[1]?lo[1]:hi[1]};
             return toiCircle(a.p-corner,a.v,a.r,tmax);
         }
@@ -127,7 +124,7 @@ struct World {
                     if(t>=0){best=t;A=i;B=w;wall=true;found=true;}
                 }
             }
-            for(auto& o:c) o.p=o.p+o.v*best;      // двигаем всех к моменту tc
+            for(auto& o:c) o.p=o.p+o.v*best;
             rem-=best;
             if(!found) return;
             Circle& a=c[A];
@@ -139,7 +136,7 @@ struct World {
                 Vec d=a.p-c[B].p; impulse(a,&c[B],d*(1/std::sqrt(dot(d,d))));
             }
         }
-        for(auto& o:c) o.p=o.p+o.v*rem;           // лимит событий исчерпан
+        for(auto& o:c) o.p=o.p+o.v*rem;
     }
 
     void step(double dt){
@@ -149,7 +146,6 @@ struct World {
         if(mode==Mode::CCD){ solve(8); sweep(dt); return; }
         std::vector<Vec> prev; for(auto& o:c) prev.push_back(o.p);
         for(auto& o:c) if(!(multi&&o.fast)) o.p=o.p+o.v*dt;
-        // медленные тела и статика (в режиме Discrete сюда входят и снаряды)
         for(int k=0;k<8;k++)
             for(size_t i=0;i<c.size();i++){
                 if(multi&&c[i].fast) continue;
@@ -161,7 +157,6 @@ struct World {
         double h=dt/FAST_SUB;
         for(int s=1;s<=FAST_SUB;s++){
             fastSteps++;
-            // интерполируем положения медленных тел на время подшага
             for(size_t i=0;i<c.size();i++) if(!c[i].fast)
                 c[i].p=prev[i]+(now[i]-prev[i])*(double(s)/FAST_SUB);
             for(auto& b:c) if(b.fast){
@@ -169,7 +164,6 @@ struct World {
                 for(auto& o:c) if(&o!=&b) hitCircle(b,o);
                 for(auto& w:boxes) hitBox(b,w);
             }
-            // поправки положения медленных тел переносим в конечное состояние
             for(size_t i=0;i<c.size();i++) if(!c[i].fast)
                 now[i]=now[i]+(c[i].p-(prev[i]+(now[i]-prev[i])*(double(s)/FAST_SUB)));
         }

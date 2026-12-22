@@ -1,4 +1,4 @@
-#define SDL_MAIN_HANDLED   // обычный main, без SDL2main
+#define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #include <chrono>
 #include <cstdio>
@@ -39,15 +39,15 @@ int main(int, char**){
         double frame=std::min(std::chrono::duration<double>(t-last).count(),0.1); last=t;
         double dt=1.0/hz;
         if(!paused) acc+=frame;
-        if(single) acc=dt;                        // один шаг физики на паузе
-        while(acc>=dt){                           // фиксированный шаг + аккумулятор
+        if(single) acc=dt;
+        while(acc>=dt){
             prev.clear(); for(auto& o:w.c) prev.push_back(o.p);
             auto t0=std::chrono::steady_clock::now();
             w.step(dt);
             ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
             acc-=dt;
         }
-        double alpha = paused?1.0:acc/dt;         // интерполяция для отрисовки
+        double alpha = paused?1.0:acc/dt;
         SDL_SetRenderDrawColor(ren,20,22,30,255); SDL_RenderClear(ren);
         SDL_SetRenderDrawColor(ren,200,200,200,255);
         for(auto& b:w.boxes){
